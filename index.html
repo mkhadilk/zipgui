@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Mac Gzip GUI</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; padding: 20px; }
+    #file-list { border: 1px solid #ccc; height: 150px; overflow-y: auto; margin: 10px 0; padding: 10px; background: #f9f9f9; }
+    #progress-container { display: none; margin-top: 20px; }
+    progress { width: 100%; height: 20px; }
+    .controls { display: flex; gap: 10px; }
+  </style>
+</head>
+<body>
+  <h2>Gzip Archive Tool</h2>
+  <div class="controls">
+    <button id="add-btn">Add Files/Folders</button>
+    <button id="clear-btn">Clear List</button>
+  </div>
+  
+  <ul id="file-list"></ul>
+  
+  <button id="zip-btn" disabled>Create Gzip Archive</button>
+
+  <div id="progress-container">
+    <p id="status">Ready</p>
+    <progress id="pbar" value="0" max="1"></progress>
+    <span id="percent">0%</span>
+  </div>
+
+  <script>
+    let selectedItems = [];
+    const addBtn = document.getElementById('add-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const zipBtn = document.getElementById('zip-btn');
+    const fileList = document.getElementById('file-list');
+    const statusText = document.getElementById('status');
+    const pbar = document.getElementById('pbar');
+    const percent = document.getElementById('percent');
+
+    const updateUI = () => {
+      fileList.innerHTML = selectedItems.map(p => `<li>${p.split('/').pop()}</li>`).join('');
+      zipBtn.disabled = selectedItems.length === 0;
+    };
+
+    // Add Files
+    addBtn.onclick = async () => {
+      const paths = await window.electronAPI.selectItems();
+      if (paths) {
+        selectedItems = [...selectedItems, ...paths];
+        updateUI();
+      }
+    };
+
+    // Clear List
+    clearBtn.onclick = () => {
+      selectedItems = [];
+      updateUI();
+      document.getElementById('progress-container').style.display = 'none';
+      pbar.value = 0;
+      percent.innerText = '0%';
+      statusText.innerText = 'Ready';
+    };
+
+    // Drag and Drop
+    document.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    document.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+  // Use the new bridge to get absolute paths from File objects
+      const paths = Array.from(e.dataTransfer.files).map(file => 
+        window.electronAPI.getFilePath(file)
+      );
+
+      if (paths.length > 0) {
+        selectedItems = [...selectedItems, ...paths];
+        updateUI();
+      }
+    });
+
+    // Run Gzip
+    zipBtn.onclick = async () => {
+      const output = await window.electronAPI.selectOutput();
+      if (output) {
+        document.getElementById('progress-container').style.display = 'block';
+        statusText.innerText = 'Compressing...';
+        window.electronAPI.runGzip({ items: selectedItems, output });
+      }
+    };
+
+    window.electronAPI.onProgress((val) => {
+      pbar.value = val;
+      percent.innerText = Math.round(val * 100) + '%';
+    });
+
+    window.electronAPI.onFinished((msg) => {
+      statusText.innerText = msg;
+    });
+  </script>
+</body>
+</html>
+
